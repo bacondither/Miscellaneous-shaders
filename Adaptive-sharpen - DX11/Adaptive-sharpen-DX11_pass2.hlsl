@@ -56,8 +56,8 @@
 #define scale_lim       0.1                  // Abs max change before compression [>0.01]
 #define scale_cs        0.056                // Compression slope above scale_lim [0.0-1.0]
 //-------------------------------------------------------------------------------------------------
-#define dW_lothr        0.3                  // Start interpolating between W1 and W2
-#define dW_hithr        0.8                  // When dW is equal to W2
+#define dW_lothr        0.3                  // Start interpolating between W1 and W2 [<dW_hithr]
+#define dW_hithr        0.8                  // When dW is equal to W2 [>dW_lothr]
 //-------------------------------------------------------------------------------------------------
 #define lowthr_mxw      0.1                  // Edge value for max lowthr weight [>0.01]
 //-------------------------------------------------------------------------------------------------
@@ -99,6 +99,7 @@ cbuffer PS_CONSTANTS : register(b0) { float2 pxy; };
 
 // Smoothstep to linearstep approx
 //#define SStLS(a,b,x,c) ( clamp(-(6*(c - 1)*(b - x))/(5*(a - b)) - 0.1*c + 1.1, c, 1) )
+//#define SStLS(a,b,x,c) ( clamp((1.2*(1-c)*(x-b))/(a-b) + 1.1 - 0.1*c, c, 1) )
 
 // Weighted power mean
 #define wpmean(a,b,w)  ( pow(w*pow(abs(a), pm_p) + abs(1-w)*pow(abs(b), pm_p), (1.0/pm_p)) )
@@ -182,9 +183,12 @@ float4 main(float4 pos : SV_POSITION, float2 coord : TEXCOORD) : SV_Target
 
 	// Transition to a concave kernel if the center edge val is above thr
 	#if (quality_mode == 0)
-		float3 dW = sqr(lerp( W1, W2, saturate(2.4*c_edge - 0.82) ));
+		// SStLS(dW_lothr,dW_hithr,c_edge,0.0), Optimized in MAD-form
+		float r_dW_hilo = clamp(1.2/(dW_hithr - dW_lothr), -1e9, 1e9);
+		float dW_bias = 1.1 - dW_hithr*r_dW_hilo;
+		float3 dW = sqr(lerp(W1, W2, saturate(c_edge*r_dW_hilo + dW_bias)));
 	#else
-		float3 dW = sqr(lerp( W1, W2, smoothstep(0.3, 0.8, c_edge) ));
+		float3 dW = sqr(lerp( W1, W2, smoothstep(dW_lothr, dW_hithr, c_edge) ));
 	#endif
 
 	float mdiff_c0 = 0.02 + 3*( abs(luma[0]-luma[2]) + abs(luma[0]-luma[4])
@@ -220,11 +224,14 @@ float4 main(float4 pos : SV_POSITION, float2 coord : TEXCOORD) : SV_Target
 	[unroll] for (int pix = 0; pix < 12; ++pix)
 	{
 		#if (quality_mode == 0)
-			float lowthr = clamp((13.2*(c[pix + 1].a - a_offset) - 0.221), 0.01, 1);
+			// SStLS(0.01,lowthr_mxw,(c[pix + 1].a - a_offset),0.01), Optimized in MAD-form
+			float r_lowthr = clamp(1.188/(lowthr_mxw - 0.01), -1e9, 1e9);
+			float lowthr_bias = 1.099 - (a_offset + lowthr_mxw)*r_lowthr;
+			float lowthr = clamp(c[pix + 1].a*r_lowthr + lowthr_bias, 0.01, 1);
 
 			neg_laplace += sqr(luma[pix + 1])*(abs(weights[pix])*lowthr);
 		#else
-			float t = saturate((c[pix + 1].a - a_offset - 0.01)/0.09);
+			float t = saturate((c[pix + 1].a - a_offset - 0.01)/(lowthr_mxw - 0.01));
 			float lowthr = t*t*(2.97 - 1.98*t) + 0.01; // t*t*(3 - a*3 - (2 - a*2)*t) + a
 
 			neg_laplace += pow(abs(luma[pix + 1]) + 0.06, 2.4)*(abs(weights[pix])*lowthr);
