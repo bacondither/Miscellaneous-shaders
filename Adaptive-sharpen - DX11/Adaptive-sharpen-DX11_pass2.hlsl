@@ -37,7 +37,7 @@
 #define video_level_out false                // True to preserve BTB & WTW (minor summation error)
                                              // Normally it should be set to false
 //-------------------------------------------------------------------------------------------------
-#define quality_mode    1                    // Use HQ original code path (set in both passes)
+#define quality_mode    1                    // Use HQ original code path (1), faster approx (0)
 #define fskip           0                    // Skip limiting on flat areas where sharpdiff is low
 
 //=================================================================================================
