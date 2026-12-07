@@ -26,7 +26,7 @@
 
 // Second pass, MUST BE PLACED IMMEDIATELY AFTER THE FIRST PASS IN THE CHAIN
 
-// Adaptive sharpen - version DX11 - 2026-10-11
+// Adaptive sharpen - version DX11 - 2026-12-07
 // Tuned for use post-resize, EXPECTS FULL RANGE GAMMA LIGHT (requires ps >= 4.0)
 
 //======================================= Settings ================================================
